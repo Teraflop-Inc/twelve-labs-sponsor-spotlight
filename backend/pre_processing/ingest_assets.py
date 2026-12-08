@@ -3,10 +3,14 @@ to a dedicated Jockey knowledge store for the demo's pre-indexed footage path
 (CWORK-1032), and poll until each item is indexed.
 
 Run from backend/:
-    TWELVELABS_API_KEY=tlk_... uv run python -m pre_processing.ingest_assets
+    TWELVELABS_API_KEY=tlk_... uv run python -m pre_processing.ingest_assets --plain
+
+    # adopt an existing store into the manifest instead of creating one:
+    ... uv run python -m pre_processing.ingest_assets --store-id ks_...
 """
 from __future__ import annotations
 
+import argparse
 import asyncio
 import json
 import time
@@ -20,6 +24,14 @@ import jockey
 MANIFEST = games.MANIFEST_PATH
 
 STORE_NAME = "Sponsor Spotlight — PL Classics (enriched)"
+# Use --plain (no ingestion_config) for the demo store. On 2026-12-08 every
+# item in a store created with ENRICHMENT failed to index after 12 to 19
+# minutes, with no error given: the full match three times (AV1 twice, H.264
+# once) and a 20 minute clip once. The same clip indexed in 2.5 minutes in a
+# store with no ingestion_config, and the full match in about 22 minutes.
+# TwelveLabs had turned the description into a json_schema enrichment with
+# "granularity": "shot".
+STORE_NAME_PLAIN = "Sponsor Spotlight — PL Classics (plain)"
 SPORT = "soccer"
 # Soccer-aware enrichment: name every sponsor surface so the platform extracts
 # brands at index time, but stay broad enough to catch small/partial/background
@@ -42,13 +54,13 @@ ENRICHMENT = (
     "transcribe brand wordmarks even when only partially visible."
 )
 
-# asset_id -> human label (5 curated games, uploaded to TwelveLabs).
+# asset_id -> human label. The original five assets were deleted from the
+# account on 2026-11-24. Matches are re-uploaded one at a time with
+# ``pre_processing.upload_asset``; add each new asset id here (and in
+# ``games.DEFAULT_GAMES``) and re-run this script. Games not listed yet keep
+# their manifest entries untouched.
 ASSETS = {
-    "6a21c1820ca24504b0499294": "Manchester City v. Liverpool (2019-01-03)",
-    "6a21c1828f3198b7e05f988f": "Manchester City v. Tottenham Hotspur (2023-12-03)",
-    "6a21c1827dfcff1fd72ecb09": "Arsenal v. Tottenham Hotspur (2018-12-02)",
-    "6a21c1829bbec24cdc84d671": "Liverpool v. Manchester United (2025-01-05)",
-    "6a21c1828aacd3a009715542": "Tottenham Hotspur v. Chelsea (2024-12-08)",
+    "6b18560a69edd3606d0171c9": "Arsenal v. Tottenham Hotspur (2018-12-02)",
 }
 
 _lock = asyncio.Lock()
@@ -67,10 +79,16 @@ async def _write(state: dict[str, Any]) -> None:
 
 async def index_one(state: dict[str, Any], store_id: str, asset_id: str, label: str) -> None:
     try:
-        item_id = await jockey.add_item(store_id, asset_id)
-        state["videos"][asset_id].update(item_id=item_id, status="indexing")
-        await _write(state)
-        print(f"[{_now()}] INDEX start: {label} item={item_id}", flush=True)
+        # main() sets item_id only for an item that is live in this store, so a
+        # re-run resumes waiting on it instead of attaching the asset twice.
+        item_id = state["videos"][asset_id].get("item_id")
+        if not item_id:
+            item_id = await jockey.add_item(store_id, asset_id)
+            state["videos"][asset_id].update(item_id=item_id, status="indexing")
+            await _write(state)
+            print(f"[{_now()}] INDEX start: {label} item={item_id}", flush=True)
+        else:
+            print(f"[{_now()}] INDEX resume: {label} item={item_id}", flush=True)
         item = await jockey.wait_for_item(store_id, item_id, timeout_s=10800)
         st = item.get("status")
         state["videos"][asset_id]["status"] = st
@@ -82,39 +100,85 @@ async def index_one(state: dict[str, Any], store_id: str, asset_id: str, label: 
         print(f"[{_now()}] ERROR: {label} -> {type(e).__name__}: {e}", flush=True)
 
 
+def _load_state(store_name: str) -> dict[str, Any]:
+    """The existing manifest, or a fresh one when there is none."""
+    if MANIFEST.exists():
+        state = json.loads(MANIFEST.read_text())
+        state.setdefault("videos", {})
+        return state
+    return _fresh_state(store_name, None)
+
+
+def _fresh_state(store_name: str, store_id: str | None) -> dict[str, Any]:
+    return {
+        "store_name": store_name,
+        "knowledge_store_id": store_id,
+        "source": "iconik-pl-classics",
+        "sport": SPORT,
+        "videos": {},
+    }
+
+
 async def main() -> None:
-    # Resolve the key BEFORE touching the manifest. This script overwrites
-    # iconik_ingest.json (asset_id → item_id, gitignored and not recoverable
-    # from git) as its first action, so an accidental keyless run used to wipe
-    # it and only then fail on the first API call.
+    ap = argparse.ArgumentParser(description=__doc__)
+    ap.add_argument("--plain", action="store_true", help="create the store with no enrichment")
+    ap.add_argument("--store-id", help="use this existing store instead of the manifest's")
+    args = ap.parse_args()
+    store_name = STORE_NAME_PLAIN if args.plain else STORE_NAME
+
+    # Resolve the key BEFORE touching the manifest (gitignored, not recoverable
+    # from git): an accidental keyless run used to wipe it and only then fail.
     if not jockey.key_from_env():
         raise SystemExit(
             f"No TwelveLabs key found. Set {jockey.API_KEY_ENV_VAR}.\n"
-            f"Refusing to run — this would overwrite {MANIFEST}."
+            f"Refusing to run: it would write {MANIFEST}."
         )
 
-    state: dict[str, Any] = {
-        "store_name": STORE_NAME,
-        "knowledge_store_id": None,
-        "source": "iconik-pl-classics",
-        "sport": SPORT,
-        "videos": {a: {"label": l, "asset_id": a, "status": "pending"} for a, l in ASSETS.items()},
-    }
-    await _write(state)
-
-    print(f"[{_now()}] Creating knowledge store '{STORE_NAME}'", flush=True)
-    store_id = await jockey.create_knowledge_store(
-        name=STORE_NAME,
-        description=ENRICHMENT,
-        metadata={"demo": "sponsor-spotlight", "source": "iconik-pl-classics", "sport": SPORT},
-    )
-    state["knowledge_store_id"] = store_id
-    await _write(state)
+    # Incremental: reuse the manifest's store and items, add only assets that
+    # are not attached yet, and leave entries for other games as they are.
+    state = _load_state(store_name)
+    if args.store_id and args.store_id != state.get("knowledge_store_id"):
+        # Items are per store, so the old entries say nothing about this one.
+        # Keep the old manifest beside it rather than overwrite it.
+        if MANIFEST.exists() and state.get("knowledge_store_id"):
+            old = MANIFEST.with_name(f"{MANIFEST.stem}.{state['knowledge_store_id']}.json")
+            old.write_text(MANIFEST.read_text())
+            print(f"[{_now()}] previous manifest kept at {old}", flush=True)
+        ks = await jockey.get_knowledge_store(args.store_id)
+        state = _fresh_state(ks.get("name") or store_name, args.store_id)
+        await _write(state)
+    store_id = state.get("knowledge_store_id")
+    if not store_id:
+        print(f"[{_now()}] Creating knowledge store '{store_name}'", flush=True)
+        store_id = await jockey.create_knowledge_store(
+            name=store_name,
+            description=None if args.plain else ENRICHMENT,
+            metadata={"demo": "sponsor-spotlight", "source": "iconik-pl-classics", "sport": SPORT},
+        )
+        state["knowledge_store_id"] = store_id
+        await _write(state)
     print(f"[{_now()}] knowledge_store_id={store_id}", flush=True)
 
-    await asyncio.gather(*(index_one(state, store_id, a, l) for a, l in ASSETS.items()))
+    live = {it.get("asset_id"): it for it in await jockey.list_items(store_id)}
+    todo = []
+    for a, l in ASSETS.items():
+        entry = state["videos"].setdefault(a, {"label": l, "asset_id": a, "status": "pending"})
+        it = live.get(a)
+        if it:
+            entry.update(item_id=it["_id"], status=it.get("status") or entry.get("status"))
+            if entry["status"] == "ready":
+                print(f"[{_now()}] already ready: {l} item={it['_id']}", flush=True)
+                continue
+        else:
+            entry.pop("item_id", None)
+            entry.pop("error", None)
+            entry["status"] = "pending"
+        todo.append((a, l))
+    await _write(state)
 
-    ready = sum(1 for v in state["videos"].values() if v.get("status") == "ready")
+    await asyncio.gather(*(index_one(state, store_id, a, l) for a, l in todo))
+
+    ready = sum(1 for a in ASSETS if state["videos"][a].get("status") == "ready")
     print(f"[{_now()}] DONE: {ready}/{len(ASSETS)} ready. KS={store_id}", flush=True)
     print(f"[{_now()}] manifest: {MANIFEST}", flush=True)
 

@@ -44,8 +44,15 @@ DEMO_MODE = _flag("DEMO_MODE", True)
 #: resolve. It is an account-scoped id, not a credential: without our
 #: ``TWELVELABS_API_KEY`` it reads nothing. Point it at your own store and the
 #: fixtures stop matching, so every request runs live against your footage.
+#:
+#: The first store, ``ks_019f620e-9a99-7e92-92c7-b50eb0daed4f``, and its five
+#: videos were deleted from the account on 2026-11-24. This one was rebuilt on
+#: 2026-12-08 from the same broadcasts with no enrichment (``ingest_assets
+#: --plain``; an enriched store failed every item that day), and the fixtures
+#: were moved to it with ``stamp_fixtures --restamp-from`` (they keep the store
+#: they were captured from as ``provenance.restamped_from``).
 DEMO_STORE_ID = os.environ.get(
-    "SPONSOR_SPOTLIGHT_STORE_ID", "ks_019f620e-9a99-7e92-92c7-b50eb0daed4f"
+    "SPONSOR_SPOTLIGHT_STORE_ID", "ks_01a25731-c019-72c2-a105-a3c61ad19b6f"
 )
 DEMO_STORE_NAME = os.environ.get("SPONSOR_SPOTLIGHT_STORE_NAME", "PL Classics (enriched v2)")
 DEMO_SPORT = os.environ.get("SPONSOR_SPOTLIGHT_SPORT", "soccer")

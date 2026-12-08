@@ -50,7 +50,11 @@ GAMES_ENV_VAR = "SPONSOR_SPOTLIGHT_GAMES"
 AGGREGATE_ID = "aggregate"
 
 # The bundled demo roster — five curated Premier League broadcasts.
-# asset_ids mirror pre_processing.ingest_assets.ASSETS.
+# The original five assets were deleted from the account on 2026-11-24. Games
+# re-uploaded since then carry their new asset id, which mirrors
+# pre_processing.ingest_assets.ASSETS. The others still carry their deleted id:
+# no store video matches it, so the demo shows "Broadcast video unavailable"
+# for that game and serves its saved results.
 DEFAULT_GAMES: list[dict[str, str]] = [
     {
         "id": "mci-liv-2019",
@@ -64,7 +68,7 @@ DEFAULT_GAMES: list[dict[str, str]] = [
     },
     {
         "id": "ars-tot-2018",
-        "asset_id": "6a21c1827dfcff1fd72ecb09",
+        "asset_id": "6b18560a69edd3606d0171c9",
         "label": "Arsenal v. Tottenham Hotspur (2018-12-02)",
     },
     {

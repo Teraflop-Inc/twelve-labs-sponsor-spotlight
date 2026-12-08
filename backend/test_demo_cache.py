@@ -223,6 +223,19 @@ def test_fixture_with_no_recorded_store_is_not_served(client, spy, tmp_path, mon
 # --- provenance is reported by the server, not guessed by the UI ----------------
 
 
+def test_every_committed_fixture_matches_the_demo_store():
+    stamped = {
+        str(p.relative_to(demo_cache.FIXTURE_DIR)): json.loads(p.read_text())["provenance"]["store_id"]
+        for p in demo_cache.FIXTURE_DIR.rglob("*.json")
+        if p.stem in demo_cache.CACHEABLE
+    }
+    wrong = {k: v for k, v in stamped.items() if v != config.DEMO_STORE_ID}
+    assert stamped and not wrong, (
+        f"fixtures not stamped for {config.DEMO_STORE_ID}; the demo's run buttons "
+        f"would call Jockey live for them (stamp_fixtures --restamp-from): {wrong}"
+    )
+
+
 def test_cached_response_declares_itself_cached(client, spy):
     r = client.post("/api/jockey/discover", json=BODY, headers=DEMO)
     prov = r.json()["provenance"]
