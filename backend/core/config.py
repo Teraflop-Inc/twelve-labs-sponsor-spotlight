@@ -54,7 +54,7 @@ DEMO_MODE = _flag("DEMO_MODE", True)
 DEMO_STORE_ID = os.environ.get(
     "SPONSOR_SPOTLIGHT_STORE_ID", "ks_01a25731-c019-72c2-a105-a3c61ad19b6f"
 )
-DEMO_STORE_NAME = os.environ.get("SPONSOR_SPOTLIGHT_STORE_NAME", "PL Classics (enriched v2)")
+DEMO_STORE_NAME = os.environ.get("SPONSOR_SPOTLIGHT_STORE_NAME", "PL Classics")
 DEMO_SPORT = os.environ.get("SPONSOR_SPOTLIGHT_SPORT", "soccer")
 
 # The canonical brand pair the demo tab pre-bakes (see demo_cache / capture script).

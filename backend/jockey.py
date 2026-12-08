@@ -146,8 +146,8 @@ async def upload_asset_file(
                 last = ""
                 for attempt in range(4):
                     if idx not in urls or attempt > 0:
-                        # Presigned URLs are single-use and expire after an hour,
-                        # so a retry always asks for a new one.
+                        # A failed PUT may have used up or outlived its URL, so a
+                        # retry asks for a fresh one.
                         await fresh_urls(idx, 1)
                     try:
                         pr = await client.put(urls.pop(idx), content=data, headers=put_headers)
