@@ -25,7 +25,7 @@ function loadHls() {
  * jump the player to a moment. Hidden until the store has a ready video.
  */
 export function Player() {
-  const { readyVideos, playerRef } = useApp()
+  const { readyVideos, playerRef, mode, storeError, rosterLoaded } = useApp()
   const videoEl = useRef<HTMLVideoElement | null>(null)
   const hls = useRef<HlsType | null>(null)
   const [currentAsset, setCurrentAsset] = useState<string | null>(null)
@@ -163,7 +163,14 @@ export function Player() {
     }
   }, [])
 
-  if (readyVideos.length === 0) return null
+  if (readyVideos.length === 0) {
+    // The demo's broadcast is part of the product, so its absence is stated
+    // rather than hidden. An empty BYO collection still renders nothing.
+    if (storeError || (mode === "demo" && rosterLoaded)) {
+      return <VideoUnavailable reason={storeError} />
+    }
+    return null
+  }
 
   return (
     <section
@@ -195,6 +202,27 @@ export function Player() {
         className="max-h-[42vh] w-full rounded-tlds-3 bg-black"
       />
       <div className="mt-1 font-tl-mono text-xs text-foreground-subtle">{caption}</div>
+    </section>
+  )
+}
+
+function VideoUnavailable({ reason }: { reason: string | null }) {
+  return (
+    <section
+      id="player-section"
+      className="rounded-dialog border border-border-secondary bg-surface-white/95 p-4"
+    >
+      <div className="font-tl-sans text-sm font-semibold">Broadcast video unavailable</div>
+      <p className="mt-1 text-xs text-foreground-muted">
+        The match video for this game could not be loaded from TwelveLabs, so the player
+        and click-to-seek on timestamps are off. The brands, exposure, value and legibility
+        figures below are saved results from an earlier analysis of that video.
+      </p>
+      {reason && (
+        <p className="mt-2 font-tl-mono text-[11px] text-foreground-status-error">
+          Collection load failed: {reason}
+        </p>
+      )}
     </section>
   )
 }

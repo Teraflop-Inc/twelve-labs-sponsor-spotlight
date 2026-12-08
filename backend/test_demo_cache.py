@@ -461,6 +461,24 @@ def test_upstream_5xx_becomes_a_bad_gateway(client, monkeypatch, unlocked):
     assert r.json()["detail"] == "upstream unavailable"
 
 
+@pytest.mark.parametrize("upstream, expected", [(404, 404), (500, 502)])
+def test_store_load_failure_reports_upstream_error(client, monkeypatch, upstream, expected):
+    """The live demo's /api/use-knowledge-store returned a bare 500 once the
+    broadcasts were gone from the account; the caller needs TwelveLabs' reason."""
+    import httpx
+
+    async def boom(_store_id):
+        req = httpx.Request("GET", f"{jockey.BASE_URL}/knowledge-stores/ks_x/items")
+        resp = httpx.Response(upstream, request=req, text='{"message":"not found"}')
+        raise httpx.HTTPStatusError("upstream", request=req, response=resp)
+
+    monkeypatch.setattr(jockey, "list_items", boom)
+    r = client.post("/api/use-knowledge-store", json={"store_id": "ks_x"}, headers=DEMO)
+    assert r.status_code == expected
+    assert r.json()["detail"] == "not found"
+    assert r.json()["upstream_status"] == upstream
+
+
 def test_plan_limit_is_not_retried(monkeypatch):
     """Retrying a daily cap wastes a minute before failing anyway."""
     import asyncio
