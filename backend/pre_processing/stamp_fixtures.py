@@ -17,6 +17,9 @@ Usage (from backend/)::
 
     # a store other than the configured default:
     uv run python -m pre_processing.stamp_fixtures --write --store-id ks_...
+
+    # the store was rebuilt with the same footage: move fixtures from the old id
+    uv run python -m pre_processing.stamp_fixtures --write --restamp-from ks_OLD...
 """
 from __future__ import annotations
 
@@ -41,6 +44,12 @@ def main() -> None:
         default=config.DEMO_STORE_ID,
         help=f"knowledge store these fixtures describe (default: {config.DEMO_STORE_ID})",
     )
+    ap.add_argument(
+        "--restamp-from",
+        metavar="OLD_STORE_ID",
+        help="also re-point fixtures recorded for this store to --store-id (the "
+        "capture store is kept as provenance.restamped_from)",
+    )
     args = ap.parse_args()
 
     if not demo_cache.FIXTURE_DIR.exists():
@@ -57,13 +66,25 @@ def main() -> None:
             continue
 
         existing = provenance.store_id_of(envelope)
+        rel = path.relative_to(demo_cache.FIXTURE_DIR)
+        if existing and args.restamp_from and existing == args.restamp_from:
+            envelope[provenance.KEY] = {
+                **envelope[provenance.KEY],
+                "store_id": args.store_id,
+                # A second move keeps the store the fixture was captured from.
+                "restamped_from": envelope[provenance.KEY].get("restamped_from") or existing,
+            }
+            if args.write:
+                path.write_text(json.dumps(envelope, indent=2, ensure_ascii=False) + "\n")
+            print(f"  {'++' if args.write else '..'} {rel}: {existing} -> {args.store_id}")
+            changed += 1
+            continue
         if existing:
             skipped += 1
             marker = "==" if existing == args.store_id else "!="
             print(f"  -- {path.relative_to(demo_cache.FIXTURE_DIR)}: already {existing} {marker} target")
             continue
 
-        rel = path.relative_to(demo_cache.FIXTURE_DIR)
         game_id = rel.parent.name
         block = dict(envelope.get(provenance.KEY) or {})
         block.update(

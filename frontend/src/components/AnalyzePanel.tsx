@@ -206,7 +206,11 @@ export function AnalyzePanel() {
     // Prefer playing the reel in the sticky player (demo has the Blob URL);
     // fall back to the redirect endpoint in a new tab if we don't have a URL.
     const reel = scopeReels[b.name.toLowerCase()]
-    if (reel?.url) {
+    // With no broadcast loaded the Player renders no <video>, so playUrl would
+    // silently do nothing.
+    if (reel?.url && readyVideos.length === 0) {
+      window.open(reel.url, "_blank")
+    } else if (reel?.url) {
       playerRef.current?.playUrl(reel.url, `${b.name} — highlight reel`)
     } else {
       window.open(api.reelUrl(reelScope, b.name), "_blank")

@@ -50,31 +50,41 @@ GAMES_ENV_VAR = "SPONSOR_SPOTLIGHT_GAMES"
 AGGREGATE_ID = "aggregate"
 
 # The bundled demo roster — five curated Premier League broadcasts.
-# asset_ids mirror pre_processing.ingest_assets.ASSETS.
+# The original five assets were deleted from the account on 2026-11-24 and
+# re-uploaded on 2026-12-08 from the same NBC Sports YouTube broadcasts, under
+# their original filenames (saved results name videos by filename). asset_ids
+# mirror pre_processing.ingest_assets.ASSETS. ``filename`` is the asset's
+# filename on TwelveLabs (read from the store on 2026-12-08); test_fixture_videos
+# fails if a fixture names any other video.
 DEFAULT_GAMES: list[dict[str, str]] = [
     {
         "id": "mci-liv-2019",
-        "asset_id": "6a21c1820ca24504b0499294",
+        "asset_id": "6b188dd99ea3e3e0b33c0c6c",
+        "filename": "Manchester City v. Liverpool (FULL MATCH) ｜ 1⧸3⧸2019 ｜ Premier League Classics ｜ NBC Sports [Y7WATEOPM8A].mp4",
         "label": "Manchester City v. Liverpool (2019-01-03)",
     },
     {
         "id": "mci-tot-2023",
-        "asset_id": "6a21c1828f3198b7e05f988f",
+        "asset_id": "6b188e1f0c6851a4ec302d75",
+        "filename": "Manchester City v. Tottenham Hotspur (FULL MATCH) ｜ 12⧸3⧸2023 ｜ Premier League Classics ｜ NBC Sports [Kh3jsAQos7Y].mp4",
         "label": "Manchester City v. Tottenham Hotspur (2023-12-03)",
     },
     {
         "id": "ars-tot-2018",
-        "asset_id": "6a21c1827dfcff1fd72ecb09",
+        "asset_id": "6b18560a69edd3606d0171c9",
+        "filename": "Premier League Classics： Arsenal v. Tottenham Hotspur ｜ FULL MATCH ｜ 12⧸2⧸2018 ｜ NBC Sports [D29dNXViqJw].mp4",
         "label": "Arsenal v. Tottenham Hotspur (2018-12-02)",
     },
     {
         "id": "liv-mun-2025",
-        "asset_id": "6a21c1829bbec24cdc84d671",
+        "asset_id": "6b188e661849d774d19ddd83",
+        "filename": "Premier League Classics： Liverpool v. Manchester United ｜ FULL MATCH ｜ 1⧸5⧸25 ｜ NBC Sports [QK_9C81hkxk].mp4",
         "label": "Liverpool v. Manchester United (2025-01-05)",
     },
     {
         "id": "tot-che-2024",
-        "asset_id": "6a21c1828aacd3a009715542",
+        "asset_id": "6b188ea537d43bb54e13bd6a",
+        "filename": "Premier League Classics： Tottenham Hotspur v. Chelsea ｜ FULL MATCH ｜ 12⧸8⧸2024 ｜ NBC Sports [vTmz85EvYCQ].mp4",
         "label": "Tottenham Hotspur v. Chelsea (2024-12-08)",
     },
 ]

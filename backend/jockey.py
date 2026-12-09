@@ -77,23 +77,123 @@ def _headers(send_json: bool = True) -> dict[str, str]:
     return h
 
 
-async def upload_asset_file(path: str, filename: str | None = None) -> str:
-    """Upload a local file as an asset; return asset_id."""
+async def upload_asset_file(
+    path: str,
+    filename: str | None = None,
+    *,
+    workers: int = 4,
+    progress: Any = None,
+) -> str:
+    """Upload a local video as an asset with the multipart flow; return asset_id.
+
+    Direct upload (``method=direct``) caps video at 200 MB, and a full match is
+    about 1 GB, so this uses ``/assets/multipart-uploads``. Multipart defaults
+    ``enable_hls`` and ``enable_thumbnail`` to false (direct defaults them to
+    true); the player streams the HLS manifest and the roster shows the
+    thumbnail, so both are turned on here. The SDK's ``upload_file`` helper is
+    not used: it does not pass ``enable_hls`` and writes a full copy of the file
+    to disk as chunk files. Chunks are read from the file at their offsets.
+
+    Returns once every chunk is reported. The asset is still processing then:
+    call :func:`wait_for_asset` before using it.
+    """
     name = filename or os.path.basename(path)
-    async with httpx.AsyncClient(timeout=httpx.Timeout(None, connect=30.0)) as client:
-        with open(path, "rb") as f:
-            files = {
-                "method": (None, "direct"),
-                "file": (name, f, "video/mp4"),
-            }
-            r = await client.post(
-                f"{BASE_URL}/assets",
-                headers={"x-api-key": _api_key()},
-                files=files,
-            )
+    total = os.path.getsize(path)
+    async with httpx.AsyncClient(timeout=httpx.Timeout(300.0, connect=30.0)) as client:
+        r = await client.post(
+            f"{BASE_URL}/assets/multipart-uploads",
+            headers=_headers(),
+            json={
+                "filename": name,
+                "type": "video",
+                "total_size": total,
+                "enable_hls": True,
+                "enable_thumbnail": True,
+            },
+        )
         if r.status_code >= 400:
-            raise RuntimeError(f"asset upload failed {r.status_code}: {r.text}")
-        return r.json()["_id"]
+            raise RuntimeError(f"multipart create failed {r.status_code}: {r.text}")
+        sess = r.json()
+        upload_id = sess["upload_id"]
+        asset_id = sess["asset_id"]
+        chunk_size = int(sess["chunk_size"])
+        n = int(sess["total_chunks"])
+        put_headers = dict(sess.get("upload_headers") or {})
+        urls = {u["chunk_index"]: u["url"] for u in sess.get("upload_urls") or []}
+        log.info("multipart %s: asset=%s chunks=%d x %d B", upload_id, asset_id, n, chunk_size)
+
+        async def fresh_urls(start: int, count: int) -> None:
+            rr = await client.post(
+                f"{BASE_URL}/assets/multipart-uploads/{upload_id}/presigned-urls",
+                headers=_headers(),
+                json={"start": start, "count": min(count, 50)},
+            )
+            if rr.status_code >= 400:
+                raise RuntimeError(f"presigned-urls failed {rr.status_code}: {rr.text}")
+            for u in rr.json().get("upload_urls") or []:
+                urls[u["chunk_index"]] = u["url"]
+
+        def read_chunk(idx: int) -> bytes:
+            with open(path, "rb") as f:
+                f.seek((idx - 1) * chunk_size)
+                return f.read(chunk_size)
+
+        sem = asyncio.Semaphore(workers)
+
+        async def put_chunk(idx: int) -> dict[str, Any]:
+            async with sem:
+                data = await asyncio.to_thread(read_chunk, idx)
+                last = ""
+                for attempt in range(4):
+                    if idx not in urls or attempt > 0:
+                        # A failed PUT may have used up or outlived its URL, so a
+                        # retry asks for a fresh one.
+                        await fresh_urls(idx, 1)
+                    try:
+                        pr = await client.put(urls.pop(idx), content=data, headers=put_headers)
+                    except httpx.HTTPError as e:
+                        last = f"{type(e).__name__}: {e}"
+                        await asyncio.sleep(2 * (attempt + 1))
+                        continue
+                    etag = pr.headers.get("ETag", "").strip('"')
+                    if pr.status_code < 400 and etag:
+                        return {
+                            "chunk_index": idx,
+                            "proof": etag,
+                            "proof_type": "etag",
+                            "chunk_size": len(data),
+                        }
+                    last = f"HTTP {pr.status_code}: {pr.text[:200]}"
+                    await asyncio.sleep(2 * (attempt + 1))
+                raise RuntimeError(f"chunk {idx}/{n} failed after retries ({last})")
+
+        batch = 10
+        for start in range(1, n + 1, batch):
+            idxs = list(range(start, min(start + batch, n + 1)))
+            missing = [i for i in idxs if i not in urls]
+            if missing:
+                await fresh_urls(missing[0], missing[-1] - missing[0] + 1)
+            done = await asyncio.gather(*(put_chunk(i) for i in idxs))
+            rr = await client.post(
+                f"{BASE_URL}/assets/multipart-uploads/{upload_id}",
+                headers=_headers(),
+                json={"completed_chunks": done},
+            )
+            if rr.status_code >= 400:
+                raise RuntimeError(f"report chunks failed {rr.status_code}: {rr.text}")
+            if progress:
+                progress(idxs[-1], n)
+
+        st = await client.get(
+            f"{BASE_URL}/assets/multipart-uploads/{upload_id}",
+            headers=_headers(send_json=False),
+        )
+        if st.status_code >= 400:
+            raise RuntimeError(f"upload status failed {st.status_code}: {st.text}")
+        status = st.json().get("status")
+        if status != "completed":
+            raise RuntimeError(f"upload {upload_id} ended in status {status!r}, not completed")
+    return asset_id
 
 
 async def upload_asset_url(url: str) -> str:

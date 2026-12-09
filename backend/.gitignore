@@ -1,7 +1,7 @@
 # Runtime state & artifacts (not source)
 state.json
 *.log
-iconik_ingest.json
+iconik_ingest*.json
 
 # Python env
 .venv/

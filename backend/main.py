@@ -22,6 +22,7 @@ from __future__ import annotations
 
 import logging
 
+import httpx
 from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import JSONResponse
@@ -57,6 +58,15 @@ def create_app() -> FastAPI:
         return JSONResponse(
             status_code=status,
             content={"detail": exc.message, "code": exc.code, "upstream_status": exc.status},
+        )
+
+    @app.exception_handler(httpx.HTTPStatusError)
+    async def _upstream_http_error(_req: Request, exc: httpx.HTTPStatusError) -> JSONResponse:
+        """Same treatment for the metadata calls (stores, items, assets), which
+        raise httpx errors rather than JockeyError. Without this a missing store
+        or a rejected key reached the browser as a bare 500."""
+        return await _jockey_error(
+            _req, jockey.JockeyError(exc.response.status_code, exc.response.text)
         )
 
     routes.register(app)

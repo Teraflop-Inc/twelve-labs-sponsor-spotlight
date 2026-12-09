@@ -57,6 +57,10 @@ interface AppContextValue {
   readyVideos: Video[]
   refreshStore(): Promise<void>
   storeStatus: "idle" | "empty" | "indexing" | "ready" | "failed"
+  /** Why the collection's video roster could not be loaded, or null. */
+  storeError: string | null
+  /** True once the roster request for the active store has answered. */
+  rosterLoaded: boolean
 
   // --- sports ---
   sports: SportProfile[]
@@ -151,6 +155,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     }
   })
   const [videos, setVideos] = useState<Video[]>([])
+  const [storeError, setStoreError] = useState<string | null>(null)
+  const [rosterLoaded, setRosterLoaded] = useState(false)
   const [sports, setSports] = useState<SportProfile[]>([])
   const [defaultSport, setDefaultSport] = useState("generic")
   const [sessionId, setSessionId] = useState<string | null>(null)
@@ -233,6 +239,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
   const refreshStore = useCallback(async () => {
     if (!activeStore) {
       setVideos([])
+      setStoreError(null)
+      setRosterLoaded(false)
       return
     }
     try {
@@ -243,8 +251,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
         persistStore(updated)
       }
       setVideos(data.videos || [])
+      setStoreError(null)
     } catch (e) {
       console.warn("refreshStore failed", e)
+      setStoreError((e as Error).message || "request failed")
+    } finally {
+      setRosterLoaded(true)
     }
   }, [activeStore, mode, byokStore, persistStore])
 
@@ -333,11 +345,12 @@ export function AppProvider({ children }: { children: ReactNode }) {
 
   const storeStatus = useMemo<AppContextValue["storeStatus"]>(() => {
     if (!activeStore) return "idle"
+    if (storeError) return "failed"
     if (videos.some((v) => v.status && !INDEXING_DONE.has(v.status))) return "indexing"
     if (readyVideosAll.length > 0) return "ready"
     if (videos.length > 0) return "failed"
     return "empty"
-  }, [activeStore, videos, readyVideosAll])
+  }, [activeStore, storeError, videos, readyVideosAll])
 
   // Open the demo on the pinned game (PINNED_GAME_ID) — the aggregate scope has
   // no reels and thin legibility, and this is our highest-accuracy broadcast, so
@@ -356,8 +369,11 @@ export function AppProvider({ children }: { children: ReactNode }) {
   // brands + the analyzed subset + legibility + reels) from the cache — no
   // Jockey, no clicks. Re-fetches on scope change; defaults the viewed set to
   // every analyzed brand. Panels render instantly from this shared state.
+  // Not gated on the live roster: the fixtures are committed JSON and stay valid
+  // when the broadcast videos are gone from the account (they were deleted on
+  // 2026-11-24, which hid every saved result behind the failed roster load).
   useEffect(() => {
-    if (mode !== "demo" || !demo?.enabled || storeStatus !== "ready") return
+    if (mode !== "demo" || !demo?.enabled) return
     let cancelled = false
     setScopeLoading(true)
     api
@@ -385,7 +401,7 @@ export function AppProvider({ children }: { children: ReactNode }) {
     return () => {
       cancelled = true
     }
-  }, [mode, demo, storeStatus, gameId])
+  }, [mode, demo, gameId])
 
   const value: AppContextValue = {
     mode,
@@ -396,6 +412,8 @@ export function AppProvider({ children }: { children: ReactNode }) {
     readyVideos,
     refreshStore,
     storeStatus,
+    storeError,
+    rosterLoaded,
     sports,
     defaultSport,
     sessionId,

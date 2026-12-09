@@ -223,6 +223,19 @@ def test_fixture_with_no_recorded_store_is_not_served(client, spy, tmp_path, mon
 # --- provenance is reported by the server, not guessed by the UI ----------------
 
 
+def test_every_committed_fixture_matches_the_demo_store():
+    stamped = {
+        str(p.relative_to(demo_cache.FIXTURE_DIR)): json.loads(p.read_text())["provenance"]["store_id"]
+        for p in demo_cache.FIXTURE_DIR.rglob("*.json")
+        if p.stem in demo_cache.CACHEABLE
+    }
+    wrong = {k: v for k, v in stamped.items() if v != config.DEMO_STORE_ID}
+    assert stamped and not wrong, (
+        f"fixtures not stamped for {config.DEMO_STORE_ID}; the demo's run buttons "
+        f"would call Jockey live for them (stamp_fixtures --restamp-from): {wrong}"
+    )
+
+
 def test_cached_response_declares_itself_cached(client, spy):
     r = client.post("/api/jockey/discover", json=BODY, headers=DEMO)
     prov = r.json()["provenance"]
@@ -459,6 +472,24 @@ def test_upstream_5xx_becomes_a_bad_gateway(client, monkeypatch, unlocked):
     r = client.post("/api/jockey/discover", json=BODY, headers=DEMO)
     assert r.status_code == 502
     assert r.json()["detail"] == "upstream unavailable"
+
+
+@pytest.mark.parametrize("upstream, expected", [(404, 404), (500, 502)])
+def test_store_load_failure_reports_upstream_error(client, monkeypatch, upstream, expected):
+    """The live demo's /api/use-knowledge-store returned a bare 500 once the
+    broadcasts were gone from the account; the caller needs TwelveLabs' reason."""
+    import httpx
+
+    async def boom(_store_id):
+        req = httpx.Request("GET", f"{jockey.BASE_URL}/knowledge-stores/ks_x/items")
+        resp = httpx.Response(upstream, request=req, text='{"message":"not found"}')
+        raise httpx.HTTPStatusError("upstream", request=req, response=resp)
+
+    monkeypatch.setattr(jockey, "list_items", boom)
+    r = client.post("/api/use-knowledge-store", json={"store_id": "ks_x"}, headers=DEMO)
+    assert r.status_code == expected
+    assert r.json()["detail"] == "not found"
+    assert r.json()["upstream_status"] == upstream
 
 
 def test_plan_limit_is_not_retried(monkeypatch):
