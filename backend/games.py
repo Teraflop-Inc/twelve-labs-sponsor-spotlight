@@ -50,20 +50,19 @@ GAMES_ENV_VAR = "SPONSOR_SPOTLIGHT_GAMES"
 AGGREGATE_ID = "aggregate"
 
 # The bundled demo roster — five curated Premier League broadcasts.
-# The original five assets were deleted from the account on 2026-11-24. Games
-# re-uploaded since then carry their new asset id, which mirrors
-# pre_processing.ingest_assets.ASSETS. The others still carry their deleted id:
-# no store video matches it, so the demo shows "Broadcast video unavailable"
-# for that game and serves its saved results.
+# The original five assets were deleted from the account on 2026-11-24 and
+# re-uploaded on 2026-12-08 from the same NBC Sports YouTube broadcasts, under
+# their original filenames (saved results name videos by filename). asset_ids
+# mirror pre_processing.ingest_assets.ASSETS.
 DEFAULT_GAMES: list[dict[str, str]] = [
     {
         "id": "mci-liv-2019",
-        "asset_id": "6a21c1820ca24504b0499294",
+        "asset_id": "6b188dd99ea3e3e0b33c0c6c",
         "label": "Manchester City v. Liverpool (2019-01-03)",
     },
     {
         "id": "mci-tot-2023",
-        "asset_id": "6a21c1828f3198b7e05f988f",
+        "asset_id": "6b188e1f0c6851a4ec302d75",
         "label": "Manchester City v. Tottenham Hotspur (2023-12-03)",
     },
     {
@@ -73,12 +72,12 @@ DEFAULT_GAMES: list[dict[str, str]] = [
     },
     {
         "id": "liv-mun-2025",
-        "asset_id": "6a21c1829bbec24cdc84d671",
+        "asset_id": "6b188e661849d774d19ddd83",
         "label": "Liverpool v. Manchester United (2025-01-05)",
     },
     {
         "id": "tot-che-2024",
-        "asset_id": "6a21c1828aacd3a009715542",
+        "asset_id": "6b188ea537d43bb54e13bd6a",
         "label": "Tottenham Hotspur v. Chelsea (2024-12-08)",
     },
 ]

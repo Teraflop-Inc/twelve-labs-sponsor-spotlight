@@ -61,6 +61,10 @@ ENRICHMENT = (
 # their manifest entries untouched.
 ASSETS = {
     "6b18560a69edd3606d0171c9": "Arsenal v. Tottenham Hotspur (2018-12-02)",
+    "6b188dd99ea3e3e0b33c0c6c": "Manchester City v. Liverpool (2019-01-03)",
+    "6b188e1f0c6851a4ec302d75": "Manchester City v. Tottenham Hotspur (2023-12-03)",
+    "6b188e661849d774d19ddd83": "Liverpool v. Manchester United (2025-01-05)",
+    "6b188ea537d43bb54e13bd6a": "Tottenham Hotspur v. Chelsea (2024-12-08)",
 }
 
 _lock = asyncio.Lock()
